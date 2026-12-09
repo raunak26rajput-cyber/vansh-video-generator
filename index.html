@@ -366,12 +366,14 @@ function addProgress(){
     +'<div class="step" data-s="0"><span class="ic">1</span>Sending to AI engine</div>'
     +'<div class="step" data-s="1"><span class="ic">2</span>In queue</div>'
     +'<div class="step" data-s="2"><span class="ic">3</span>Rendering frames</div>'
-    +'<div class="step" data-s="3"><span class="ic">4</span>Finishing video</div></div></div>';
+    +'<div class="step" data-s="3"><span class="ic">4</span>Finishing video</div></div>'
+    +'<div class="pc-note" style="display:none;margin-top:12px;font-size:13px;color:#8a6d00;background:#fff8e1;border:1px solid #f0dfa0;padding:9px 12px;border-radius:10px;line-height:1.45"></div></div>';
   $("chatInner").appendChild(d); scrollDown();
   const t0=Date.now();
   const timer=setInterval(()=>{ const el=d.querySelector(".pc-timer"); if(!el){ clearInterval(timer); return; } const s=Math.floor((Date.now()-t0)/1000); el.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); },500);
   return {
     setStep(n){ d.querySelectorAll(".step").forEach(st=>{ const i=+st.dataset.s; st.classList.toggle("done", i<n); st.classList.toggle("active", i===n); if(i<n) st.querySelector(".ic").textContent="✓"; }); scrollDown(); },
+    setNote(t){ const n=d.querySelector(".pc-note"); if(n){ if(t){ n.style.display="block"; n.textContent=t; } else { n.style.display="none"; } } scrollDown(); },
     remove(){ clearInterval(timer); d.remove(); }
   };
 }
@@ -411,9 +413,23 @@ async function generate(){
   addUserMsg(prompt);
   const prog=addProgress(); prog.setStep(0);
   try{
-    const r=await fetch("/api/generate",{ method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok || !data.video_id){ throw new Error(data.error||("Server error "+r.status)); }
+    let data=null, submitTries=0;
+    while(!data){
+      submitTries++;
+      const r=await fetch("/api/generate",{ method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+      const d=await r.json().catch(()=>({}));
+      if(r.ok && d.video_id){ data=d; break; }
+      const errText=(d && d.error) || ("Server error "+r.status);
+      if(r.status===503 && /queue/i.test(errText)){
+        if(submitTries>=16){ throw new Error("Agnes ki free queue lagatar full hai — bheed bahut hai. Thodi der baad (ya subah ke time) try karo, tab turant ban jayega."); }
+        prog.setStep(1);
+        prog.setNote("⏳ Queue full hai — app khud dobara try kar raha hai (try "+submitTries+"). Tumhe kuch nahi karna, bas wait karo…");
+        await new Promise(res=>setTimeout(res,30000));
+        continue;
+      }
+      throw new Error(errText);
+    }
+    prog.setNote(null);
     prog.setStep(1);
     const started=Date.now();
     while(true){

@@ -91,7 +91,7 @@ def generate():
         payload["images"] = images
 
     last_err = None
-    for attempt in range(4):
+    for attempt in range(3):
         try:
             resp = requests.post(
                 f"{AGNES_BASE}/v1/videos",
@@ -109,8 +109,8 @@ def generate():
                 code = resp.json().get("code", "")
             except ValueError:
                 code = ""
-            if code == "video_queue_full" and attempt < 3:
-                time.sleep(8)
+            if code == "video_queue_full" and attempt < 2:
+                time.sleep(6)
                 continue
             return jsonify({"error": "Agnes ki video queue abhi full hai — 1-2 minute baad dobara try karo."}), 503
 
